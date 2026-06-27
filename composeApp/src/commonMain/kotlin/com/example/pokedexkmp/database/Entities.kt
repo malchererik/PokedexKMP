@@ -17,5 +17,8 @@ data class TeamPokemonEntity(
     @PrimaryKey val id: Int,
     val name: String,
     val imageUrl: String,
-    val captureLocation: String
+    val captureLocation: String,
+    val latitude: Double,
+    val longitude: Double,
+    val photo_path: String
 )

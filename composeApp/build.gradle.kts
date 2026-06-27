@@ -35,6 +35,7 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.activity.compose)
             implementation("io.ktor:ktor-client-okhttp:3.0.0")
+            implementation(libs.play.services.location)
         }
         iosMain.dependencies {
             implementation("io.ktor:ktor-client-darwin:3.0.0")
@@ -58,6 +59,8 @@ kotlin {
             implementation("io.ktor:ktor-serialization-kotlinx-json:3.0.0")
             implementation(libs.room.runtime)
             implementation(libs.sqlite.bundled)
+            implementation(libs.peekaboo.ui)
+            implementation(libs.peekaboo.image.picker)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

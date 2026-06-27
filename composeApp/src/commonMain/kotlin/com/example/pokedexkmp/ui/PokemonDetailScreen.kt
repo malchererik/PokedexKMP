@@ -17,30 +17,56 @@ import coil3.compose.AsyncImage
 import com.example.pokedexkmp.data.Pokemon
 import com.example.pokedexkmp.data.PokeApiClient
 import com.example.pokedexkmp.data.PokemonStat
+import com.example.pokedexkmp.hardware.rememberCameraManager
+import com.example.pokedexkmp.hardware.rememberImageStorageManager
+import com.example.pokedexkmp.location.rememberLocationTracker
+import kotlinx.coroutines.launch
 
 @Composable
 fun PokemonDetailScreen(
     pokemon: Pokemon?,
     onBackClick: () -> Unit,
-    onAddToTeam: (Pokemon, String) -> Unit,
+    // Note a nova assinatura: agora passamos lat, lng e photoPath!
+    onAddToTeam: (Pokemon, Double, Double, String) -> Unit,
     isPokemonInTeam: (Int) -> Boolean
 ) {
-    // Variáveis de Estado para a API
     var pokemonApi by remember { mutableStateOf<Pokemon?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var isCapturing by remember { mutableStateOf(false) }
     val apiClient = remember { PokeApiClient() }
-    var showDialog by remember { mutableStateOf(false) }
-    var captureLocation by remember { mutableStateOf("") }
+    val coroutineScope = rememberCoroutineScope()
 
-    // Efeito que roda assim que a tela abre
+    //  Inicializando Hardware
+    val locationTracker = rememberLocationTracker()
+    val storageManager = rememberImageStorageManager()
+
+    val cameraManager = rememberCameraManager { imageBytes ->
+        if (imageBytes != null && pokemon != null) {
+            coroutineScope.launch {
+                isCapturing = true
+                //  Pega o GPS
+                val location = locationTracker.getCurrentLocation()
+                val lat = location?.first ?: 0.0
+                val lng = location?.second ?: 0.0
+
+                //  Salva a Imagem no disco
+                val fileName = "pokemon_${pokemon.id}_${System.currentTimeMillis()}.jpg"
+                val photoPath = storageManager.saveImage(imageBytes, fileName)
+
+                //  Salva no Banco de Dados
+                onAddToTeam(pokemon, lat, lng, photoPath)
+                isCapturing = false
+            }
+        } else {
+            isCapturing = false
+        }
+    }
+
     LaunchedEffect(pokemon?.id) {
         if (pokemon != null) {
             isLoading = true
             try {
-                // Requisição Ktor em Tempo Real!
                 val apiData = apiClient.getPokemonDetails(pokemon.id)
-
-                // Conversão dos dados da internet para o nosso modelo
                 pokemonApi = Pokemon(
                     id = apiData.id,
                     name = apiData.name,
@@ -52,8 +78,7 @@ fun PokemonDetailScreen(
                     description = "Dados extraídos em Tempo Real da PokeAPI!"
                 )
             } catch (e: Exception) {
-                println("Erro ao carregar da API: ${e.message}")
-                pokemonApi = pokemon // Se falhar, usa os dados antigos
+                pokemonApi = pokemon
             } finally {
                 isLoading = false
             }
@@ -67,13 +92,12 @@ fun PokemonDetailScreen(
         return
     }
 
-    // Tela de Carregamento
-    if (isLoading) {
+    if (isLoading || isCapturing) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color(0xFFE57373))
                 Spacer(modifier = Modifier.height(16.dp))
-                Text("Buscando na PokeAPI...")
+                Text(if (isCapturing) "Registrando Captura e GPS..." else "Buscando na PokeAPI...")
             }
         }
         return
@@ -101,46 +125,17 @@ fun PokemonDetailScreen(
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(modifier = Modifier.padding(24.dp).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                    Text(text = currentPokemon.id.formatPokemonNumber(), fontWeight = FontWeight.Bold, color = Color.Gray)
-                    Text(text = "H: ${currentPokemon.height / 10.0} m", color = Color.Gray)
-                    Text(text = "W: ${currentPokemon.weight / 10.0} kg", color = Color.Gray)
-                }
-
                 Text(text = currentPokemon.name.capitalizePokemonName(), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
-                    currentPokemon.types.forEach { type ->
-                        Box(modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(getPokemonTypeColor(type)).padding(horizontal = 16.dp, vertical = 6.dp)) {
-                            Text(text = translateType(type), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Column(modifier = Modifier.fillMaxWidth().background(Color(0xFFF5F5F5), RoundedCornerShape(16.dp)).padding(16.dp)) {
-                    Text("Status Base", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
-                    currentPokemon.stats.forEach { stat ->
-                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = translateStat(stat.name), modifier = Modifier.weight(0.25f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                            Text(text = stat.value.toString(), modifier = Modifier.weight(0.15f), fontSize = 14.sp, textAlign = TextAlign.End)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            LinearProgressIndicator(
-                                progress = { stat.value / 150f },
-                                modifier = Modifier.weight(0.6f).height(8.dp).clip(RoundedCornerShape(4.dp)),
-                                color = getStatColor(stat.name), trackColor = Color(0xFFE0E0E0),
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(text = currentPokemon.description, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = Color.DarkGray)
                 Spacer(modifier = Modifier.weight(1f))
 
                 Button(
-                    onClick = { if (!isInTeam) showDialog = true },
+                    onClick = {
+                        if (!isInTeam) {
+                            isCapturing = true
+                            cameraManager.launchCamera() // ABRE A CÂMERA AQUI!
+                        }
+                    },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (isInTeam) Color.Gray else mainColor
@@ -148,37 +143,12 @@ fun PokemonDetailScreen(
                     shape = RoundedCornerShape(25.dp)
                 ) {
                     Text(
-                        text = if (isInTeam) "ADICIONADO" else "ADICIONAR AO TIME",
+                        text = if (isInTeam) "JÁ CAPTURADO" else "📸 CAPTURAR COM FOTO",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
         }
-    }
-    if (showDialog) {
-        AlertDialog(
-            onDismissRequest = { showDialog = false },
-            title = { Text("Local de Captura") },
-            text = {
-                OutlinedTextField(
-                    value = captureLocation,
-                    onValueChange = { captureLocation = it },
-                    label = { Text("Onde você o capturou?") },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                Button(onClick = {
-                    if (captureLocation.isNotBlank() && pokemon != null) {
-                        onAddToTeam(pokemon, captureLocation)
-                        showDialog = false
-                    }
-                }) { Text("Salvar") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("Cancelar") }
-            }
-        )
     }
 }
