@@ -2,6 +2,8 @@ package com.example.pokedexkmp.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -19,6 +21,7 @@ import com.example.pokedexkmp.data.PokeApiClient
 import com.example.pokedexkmp.data.PokemonStat
 import com.example.pokedexkmp.hardware.rememberCameraManager
 import com.example.pokedexkmp.hardware.rememberImageStorageManager
+import com.example.pokedexkmp.hardware.rememberPermissionManager
 import com.example.pokedexkmp.location.rememberLocationTracker
 import kotlinx.coroutines.launch
 
@@ -26,35 +29,37 @@ import kotlinx.coroutines.launch
 fun PokemonDetailScreen(
     pokemon: Pokemon?,
     onBackClick: () -> Unit,
-    // Note a nova assinatura: agora passamos lat, lng e photoPath!
     onAddToTeam: (Pokemon, Double, Double, String) -> Unit,
     isPokemonInTeam: (Int) -> Boolean
 ) {
     var pokemonApi by remember { mutableStateOf<Pokemon?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     var isCapturing by remember { mutableStateOf(false) }
+    var showPermissionDeniedDialog by remember { mutableStateOf(false) }
+
     val apiClient = remember { PokeApiClient() }
     val coroutineScope = rememberCoroutineScope()
 
-    //  Inicializando Hardware
+    // 1. A correção: Definimos quem é o Pokémon atual ANTES de abrir a câmara
+    val currentPokemon = pokemonApi ?: pokemon
+
+    // --- SETUP DO HARDWARE E PERMISSÕES ---
     val locationTracker = rememberLocationTracker()
     val storageManager = rememberImageStorageManager()
 
     val cameraManager = rememberCameraManager { imageBytes ->
-        if (imageBytes != null && pokemon != null) {
+        if (imageBytes != null && currentPokemon != null) {
             coroutineScope.launch {
                 isCapturing = true
-                //  Pega o GPS
+
                 val location = locationTracker.getCurrentLocation()
                 val lat = location?.first ?: 0.0
                 val lng = location?.second ?: 0.0
 
-                //  Salva a Imagem no disco
-                val fileName = "pokemon_${pokemon.id}_${System.currentTimeMillis()}.jpg"
+                val fileName = "pokemon_captura_${currentPokemon.id}.jpg"
                 val photoPath = storageManager.saveImage(imageBytes, fileName)
 
-                //  Salva no Banco de Dados
-                onAddToTeam(pokemon, lat, lng, photoPath)
+                onAddToTeam(currentPokemon, lat, lng, photoPath)
                 isCapturing = false
             }
         } else {
@@ -62,6 +67,17 @@ fun PokemonDetailScreen(
         }
     }
 
+    val permissionManager = rememberPermissionManager(
+        onPermissionGranted = {
+            isCapturing = true
+            cameraManager.launchCamera()
+        },
+        onPermissionDenied = {
+            showPermissionDeniedDialog = true
+        }
+    )
+
+    // --- CARREGAMENTO DA API ---
     LaunchedEffect(pokemon?.id) {
         if (pokemon != null) {
             isLoading = true
@@ -85,8 +101,6 @@ fun PokemonDetailScreen(
         }
     }
 
-    val currentPokemon = pokemonApi ?: pokemon
-
     if (currentPokemon == null) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Pokémon não encontrado.") }
         return
@@ -97,7 +111,7 @@ fun PokemonDetailScreen(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color(0xFFE57373))
                 Spacer(modifier = Modifier.height(16.dp))
-                Text(if (isCapturing) "Registrando Captura e GPS..." else "Buscando na PokeAPI...")
+                Text(if (isCapturing) "A registar Captura e GPS..." else "A pesquisar na PokeAPI...")
             }
         }
         return
@@ -124,16 +138,57 @@ fun PokemonDetailScreen(
             shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
-            Column(modifier = Modifier.padding(24.dp).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(bottom = 8.dp)) {
+                    Text(text = currentPokemon.id.formatPokemonNumber(), fontWeight = FontWeight.Bold, color = Color.Gray)
+                    Text(text = "H: ${currentPokemon.height / 10.0} m", color = Color.Gray)
+                    Text(text = "W: ${currentPokemon.weight / 10.0} kg", color = Color.Gray)
+                }
+
                 Text(text = currentPokemon.name.capitalizePokemonName(), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
 
-                Spacer(modifier = Modifier.weight(1f))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 12.dp)) {
+                    currentPokemon.types.forEach { type ->
+                        Box(modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(getPokemonTypeColor(type)).padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            Text(text = translateType(type), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                Column(modifier = Modifier.fillMaxWidth().background(Color(0xFFF5F5F5), RoundedCornerShape(16.dp)).padding(16.dp)) {
+                    Text("Status Base", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 8.dp))
+                    currentPokemon.stats.forEach { stat ->
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(text = translateStat(stat.name), modifier = Modifier.weight(0.25f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(text = stat.value.toString(), modifier = Modifier.weight(0.15f), fontSize = 14.sp, textAlign = TextAlign.End)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            LinearProgressIndicator(
+                                progress = { stat.value / 150f },
+                                modifier = Modifier.weight(0.6f).height(8.dp).clip(RoundedCornerShape(4.dp)),
+                                color = getStatColor(stat.name), trackColor = Color(0xFFE0E0E0),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(text = currentPokemon.description, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center, color = Color.DarkGray)
+
+                Spacer(modifier = Modifier.height(32.dp))
 
                 Button(
                     onClick = {
                         if (!isInTeam) {
-                            isCapturing = true
-                            cameraManager.launchCamera() // ABRE A CÂMERA AQUI!
+                            permissionManager.askPermissions()
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
@@ -148,7 +203,20 @@ fun PokemonDetailScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
+
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
+    }
+
+    if (showPermissionDeniedDialog) {
+        AlertDialog(
+            onDismissRequest = { showPermissionDeniedDialog = false },
+            title = { Text("Permissão Necessária") },
+            text = { Text("Para capturar o Pokémon na Pokédex, precisamos de acesso à sua Câmera e GPS para registar o local exato da captura") },
+            confirmButton = {
+                Button(onClick = { showPermissionDeniedDialog = false }) { Text("Entendi") }
+            }
+        )
     }
 }

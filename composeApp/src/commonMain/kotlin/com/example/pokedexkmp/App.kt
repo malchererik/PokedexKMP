@@ -92,8 +92,23 @@ fun App(database: AppDatabase) {
                                     onPokemonClick = { pokemonId ->
                                         navController.navigate(PokemonDetailRoute(pokemonId))
                                     },
-                                    onAddToTeam = { pokemon ->
-                                        // Apenas como segurança para o grid, ideal é adicionar pela tela de detalhes agora
+                                    onAddToTeam = { p, lat, lng, photoPath ->
+                                        if (myTeamEntities.size < 6 && !myTeamEntities.any { it.id == p.id }) {
+                                            coroutineScope.launch {
+                                                // Salvando a entidade completa vinda direto do Grid!
+                                                database.pokemonDao().addToTeam(
+                                                    TeamPokemonEntity(
+                                                        id = p.id,
+                                                        name = p.name,
+                                                        imageUrl = p.imageUrl,
+                                                        captureLocation = "Localização Geográfica",
+                                                        latitude = lat,
+                                                        longitude = lng,
+                                                        photo_path = photoPath
+                                                    )
+                                                )
+                                            }
+                                        }
                                     },
                                     isPokemonInTeam = { pokemonId ->
                                         myTeamEntities.any { it.id == pokemonId }
@@ -116,7 +131,7 @@ fun App(database: AppDatabase) {
                             onAddToTeam = { p, lat, lng, photoPath ->
                                 if (myTeamEntities.size < 6 && !myTeamEntities.any { it.id == p.id }) {
                                     coroutineScope.launch {
-                                        // Salvando a entidade completa exigida na M3!
+                                        // Salvando a entidade completa vinda da Tela de Detalhes!
                                         database.pokemonDao().addToTeam(
                                             TeamPokemonEntity(
                                                 id = p.id,
@@ -140,7 +155,7 @@ fun App(database: AppDatabase) {
 
                     composable<TeamRoute> {
                         TeamScreen(
-                            team = myTeamEntities, // Passando as entidades do banco
+                            team = myTeamEntities, // Passando as entidades do banco com GPS e Foto
                             onRemoveFromTeam = { pokemon ->
                                 coroutineScope.launch {
                                     database.pokemonDao().removeFromTeam(pokemon.id)
