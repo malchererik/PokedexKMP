@@ -50,7 +50,7 @@ actual fun TeamScreen(
                     ) {
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
 
-                            // BOX PARA SOBREPOR O PNG EM CIMA DA FOTO DA CÂMERA
+                            // box que serve para sobrepor a imagem do pokemon
                             Box {
                                 // Foto do Local (Câmera)
                                 AsyncImage(
@@ -63,16 +63,16 @@ actual fun TeamScreen(
                                     contentScale = ContentScale.Crop
                                 )
 
-                                // PNG Oficial (PokeAPI) como um selo no canto inferior direito
+                                // PNG Oficial da POKEAPI no canto da imagem
                                 AsyncImage(
                                     model = pokemon.imageUrl,
                                     contentDescription = "Selo Pokémon",
                                     modifier = Modifier
                                         .size(44.dp)
                                         .align(Alignment.BottomEnd)
-                                        .offset(x = 8.dp, y = 8.dp) // Puxa um pouco pra fora da imagem
-                                        .background(Color.White, CircleShape) // Fundo branco redondo
-                                        .border(2.dp, Color(0xFFF5F5F5), CircleShape) // Borda
+                                        .offset(x = 8.dp, y = 8.dp)
+                                        .background(Color.White, CircleShape)
+                                        .border(2.dp, Color(0xFFF5F5F5), CircleShape)
                                         .padding(4.dp)
                                 )
                             }
@@ -81,7 +81,6 @@ actual fun TeamScreen(
 
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    // Aqui chamamos a UIHelper que deixará o nome com a 1ª letra maiúscula
                                     text = pokemon.name.replaceFirstChar { it.uppercase() },
                                     fontWeight = FontWeight.Black,
                                     fontSize = 20.sp,

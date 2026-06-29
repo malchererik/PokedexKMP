@@ -40,10 +40,10 @@ fun PokemonDetailScreen(
     val apiClient = remember { PokeApiClient() }
     val coroutineScope = rememberCoroutineScope()
 
-    // 1. A correção: Definimos quem é o Pokémon atual ANTES de abrir a câmara
+
     val currentPokemon = pokemonApi ?: pokemon
 
-    // --- SETUP DO HARDWARE E PERMISSÕES ---
+    // hardware e permissões
     val locationTracker = rememberLocationTracker()
     val storageManager = rememberImageStorageManager()
 
@@ -77,7 +77,7 @@ fun PokemonDetailScreen(
         }
     )
 
-    // --- CARREGAMENTO DA API ---
+    // carregamento da API
     LaunchedEffect(pokemon?.id) {
         if (pokemon != null) {
             isLoading = true

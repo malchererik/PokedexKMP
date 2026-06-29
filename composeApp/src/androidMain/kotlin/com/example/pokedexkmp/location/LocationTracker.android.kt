@@ -15,7 +15,7 @@ actual class LocationTracker(private val context: Context) {
     actual suspend fun getCurrentLocation(): Pair<Double, Double>? = suspendCancellableCoroutine { cont ->
         val fusedLocationClient = LocationServices.getFusedLocationProviderClient(context)
 
-        // Pega a última localização conhecida do Android (GPS)
+        // Pega a última localização conhecida do GPS do android
         fusedLocationClient.lastLocation
             .addOnSuccessListener { location ->
                 if (location != null) {

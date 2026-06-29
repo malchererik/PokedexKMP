@@ -29,6 +29,7 @@ actual fun rememberPermissionManager(
         }
     }
 
+    // API: ActivityResultContracts.RequestMultiplePermissions()
     return remember {
         PermissionManager {
             launcher.launch(
